@@ -142,25 +142,27 @@ export class DeliveryClient {
   }
 
   /**
-   * Create a new delivery
+   * Create a new delivery. The authoritative delivery ID is allocated by the
+   * contract (DeliveryCounter) and returned; callers do not supply an ID.
    */
   async createDelivery(
     params: DeliveryTypes.CreateDeliveryParams,
     options?: ContractInvokeOptions
   ): Promise<bigint> {
-    const metadata = encodeDeliveryMetadata(params.deliveryId, params.metadata);
+    const metadata = encodeDeliveryMetadata(params.metadata);
     return BigInt(String(await this.invoker.call('create_delivery', [address(params.sender), address(params.recipient), metadata], options)));
   }
 
   /**
-   * Create multiple deliveries in a single batch
+   * Create multiple deliveries in a single batch. IDs are allocated by the
+   * contract and returned in order.
    */
   async createDeliveriesBatch(
     params: DeliveryTypes.CreateDeliveriesBatchParams,
     options?: ContractInvokeOptions
   ): Promise<bigint[]> {
     const metadatas = params.deliveries.map((delivery) =>
-      encodeDeliveryMetadata(delivery.deliveryId, delivery.metadata)
+      encodeDeliveryMetadata(delivery.metadata)
     );
     const result = await this.invoker.call(
       'create_deliveries_batch',
@@ -226,25 +228,6 @@ export class DeliveryClient {
 
   /**
    * Update metadata for a Pending delivery. Only the original sender may call
-   * this, and only while the delivery is still in the Pending state.
-   */
-  async updateDeliveryMetadata(
-    params: DeliveryTypes.UpdateDeliveryMetadataParams,
-    options?: ContractInvokeOptions
-  ): Promise<void> {
-    const metadata = encodeDeliveryMetadata(params.deliveryId, params.metadata);
-    await this.invoker.call(
-      'update_delivery_metadata',
-      [address(params.sender), u64(params.deliveryId), metadata],
-      options
-    );
-  }
+   * this, and only while the delivery is s
 
-  /**
-   * Mark a delivery `Disputed` to mirror an administrator escrow freeze.
-   *
-   * **Peer-only.** The contract accepts this call only when `caller` is the
-   * configured escrow contract (normally invoked contract-to-contract from
-   * the escrow freeze path); any other caller is 
-
-/* … truncated 7053 chars — edit only what you need near the top … */
+/* … truncated 774 chars — edit only what you need near the top … */
