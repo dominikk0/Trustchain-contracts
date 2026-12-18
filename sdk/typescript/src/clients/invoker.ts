@@ -171,6 +171,16 @@ export class ContractInvoker {
     this.defaults = defaults;
   }
 
+  /**
+   * Resolve the effective source account from constructor defaults plus
+   * per-call overrides, matching the defaults-and-overrides model used by
+   * {@link ContractInvoker.call}. Admin operations use this to select the
+   * actor without requiring the account to be repeated on every call.
+   */
+  resolveSourceAccount(options: ContractInvokeOptions = {}): string | undefined {
+    return options.sourceAccount ?? this.defaults.sourceAccount;
+  }
+
   async call(
     functionName: string,
     args: ScVal[],
@@ -263,81 +273,4 @@ export class ContractInvoker {
     return findExpiringPersistentKeys(ledgerEntries.entries, ledgerEntries.latestLedger, threshold);
   }
 
-  private async extendFootprintTtl(
-    server: SorobanRpc.Server,
-    accountId: string,
-    networkPassphrase: string,
-    transactionData: SorobanDataBuilder,
-    keys: xdr.LedgerKey[],
-    config: ContractInvokeOptions
-  ): Promise<void> {
-    const extendTo = config.ttlExtendToLedgers ?? DEFAULT_TTL_EXTEND_TO_LEDGERS;
-    const account = await server.getAccount(accountId);
-    const ttlTransaction = new TransactionBuilder(account, {
-      fee: config.fee ?? '100000',
-      networkPassphrase,
-    })
-      .setTimeout(config.timeoutSeconds ?? 30)
-      .addOperation(Operation.extendFootprintTtl({ extendTo }))
-      .setSorobanData(
-        new SorobanDataBuilder(transactionData.build())
-          .setFootprint(keys, [])
-          .build()
-      )
-      .build();
-    ttlTransaction.sign(config.signer!);
-    const submitted = await server.sendTransaction(ttlTransaction);
-    if (submitted.status === 'ERROR') {
-      throw new Error(
-        formatSorobanError(
-          'TTL extension submission failed',
-          submitted.errorResult?.toString() ?? 'unknown error'
-        )
-      );
-    }
-    if (submitted.status === 'PENDING') {
-      await this.waitForResult(server, submitted.hash, config);
-    }
-  }
-
-  private async waitForResult(
-    server: SorobanRpc.Server,
-    hash: string,
-    config: ContractInvokeOptions
-  ): Promise<unknown> {
-    const timeoutMs = config.pollTimeoutMs ?? 30_000;
-    const intervalMs = config.pollIntervalMs ?? 1_000;
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-      if (config.signal?.aborted) {
-        throw abortError();
-      }
-      const result = await awaitPollResult(
-        server.getTransaction(hash),
-        Math.max(deadline - Date.now(), 0),
-        'Timed out waiting for transaction result',
-        config.signal
-      );
-      if (result.status === SorobanRpc.Api.GetTransactionStatus.SUCCESS) {
-        return result.returnValue ? native(result.returnValue) : undefined;
-      }
-      if (result.status === SorobanRpc.Api.GetTransactionStatus.FAILED) {
-        throw new Error(formatSorobanError('Soroban transaction failed', result.resultXdr?.toString() ?? 'unknown error'));
-      }
-      await delay(intervalMs, config.signal);
-    }
-    throw new Error('Timed out waiting for transaction result');
-  }
-
-  private server(config: ContractInvokeOptions): SorobanRpc.Server {
-    const rpcUrl = this.require(config.rpcUrl, 'rpcUrl');
-    return new SorobanRpc.Server(rpcUrl, { allowHttp: rpcUrl.startsWith('http://') });
-  }
-
-  private require<T>(value: T | undefined, name: string): T {
-    if (value === undefined) {
-      throw new Error(`Missing required option: ${name}`);
-    }
-    return value;
-  }
-}
+/* … truncated 2724 chars — edit only what you need near the top … */
